@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阅读</title>
+<style>
+  :root{--bg:#f7f5f0;--card:#fff;--text:#2b2b2b;--muted:#8b8680;--accent:#7c5c3e;--border:#e6e2da;--fs:19px;}
+  *{box-sizing:border-box;} html,body{margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;}
+  .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 16px;background:rgba(247,245,240,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);}
+  .icon-btn{border:none;background:transparent;cursor:pointer;font-size:16px;color:var(--muted);padding:6px 10px;border-radius:8px;transition:.15s;}
+  .icon-btn:hover{background:#eeeae2;color:var(--accent);}
+  .brand{flex:1;text-align:center;overflow:hidden;} .brand h1{font-size:1rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .brand p{font-size:.72rem;margin:2px 0 0;color:var(--muted);}
+  .font-tools{display:flex;gap:2px;}
+  #reader{max-width:760px;margin:0 auto;padding:28px 20px 60px;}
+  .chapter-title{font-size:1.55em;font-weight:700;text-align:center;margin:20px 0 6px;line-height:1.4;}
+  .chapter-meta{text-align:center;color:var(--muted);font-size:.82rem;margin-bottom:30px;}
+  .content{font-family:"Songti SC","Noto Serif SC",Georgia,serif;font-size:var(--fs);line-height:1.95;color:var(--text);}
+  .content p{margin:0 0 1.15em;text-indent:2em;} .content .empty-tip{text-indent:0;color:var(--muted);}
+  .chapter-nav{display:flex;gap:12px;margin-top:52px;padding-top:26px;border-top:1px solid var(--border);}
+  .chapter-nav button{flex:1;padding:14px 12px;border:1px solid var(--border);background:var(--card);border-radius:12px;font-size:.98rem;color:var(--text);cursor:pointer;transition:.15s;font-family:inherit;}
+  .chapter-nav button:hover:not(:disabled){border-color:var(--accent);color:var(--accent);box-shadow:0 2px 10px rgba(124,92,62,.12);}
+  .chapter-nav button:disabled{opacity:.35;cursor:not-allowed;}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:30;opacity:0;pointer-events:none;transition:opacity .25s;} .overlay.open{opacity:1;pointer-events:auto;}
+  .drawer{position:fixed;top:0;left:0;bottom:0;width:300px;max-width:85vw;background:var(--card);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .25s ease;z-index:40;display:flex;flex-direction:column;} .drawer.open{transform:translateX(0);}
+  .drawer-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--border);font-weight:600;} .drawer-head button{border:none;background:transparent;font-size:22px;color:var(--muted);cursor:pointer;line-height:1;padding:0 4px;}
+  #tocList{list-style:none;margin:0;padding:8px;overflow-y:auto;flex:1;} #tocList li{padding:11px 14px;border-radius:9px;cursor:pointer;font-size:.94rem;line-height:1.45;transition:.12s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} #tocList li:hover{background:#f2efe8;} #tocList li.active{background:#f2efe8;color:var(--accent);font-weight:600;}
+  .toc-empty{padding:24px 16px;color:var(--muted);font-size:.9rem;}
+  @media (max-width:600px){#reader{padding:20px 16px 48px;}.chapter-title{font-size:1.3em;}.chapter-nav{gap:8px;}.chapter-nav button{padding:12px 6px;font-size:.9rem;}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <button id="tocOpen" class="icon-btn" title="目录">☰</button>
+  <div class="brand"><h1 id="novelTitle">加载中…</h1><p id="novelAuthor"></p></div>
+  <div class="font-tools"><button id="fontDec" class="icon-btn" title="缩小字号">A−</button><button id="fontInc" class="icon-btn" title="放大字号">A＋</button></div>
+</div>
+<main id="reader">
+  <h2 class="chapter-title" id="chapterTitle"></h2>
+  <div class="chapter-meta" id="chapterMeta"></div>
+  <div class="content" id="chapterContent"></div>
+  <nav class="chapter-nav">
+    <button id="prevBtn">← 上一章</button>
+    <button id="tocOpen2">目录</button>
+    <button id="nextBtn">下一章 →</button>
+  </nav>
+</main>
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer"><div class="drawer-head"><span>目录</span><button id="tocClose" aria-label="关闭">×</button></div><ol id="tocList"></ol></aside>
+<script>
+const $=s=>document.querySelector(s);const state={meta:{},chapters:[],currentId:null};
+let fontSize=parseInt(localStorage.getItem('novel_fontsize')||'19',10);function applyFontSize(){document.documentElement.style.setProperty('--fs',fontSize+'px');}applyFontSize();
+$('#fontInc').onclick=()=>{fontSize=Math.min(30,fontSize+1);applyFontSize();localStorage.setItem('novel_fontsize',fontSize);};$('#fontDec').onclick=()=>{fontSize=Math.max(14,fontSize-1);applyFontSize();localStorage.setItem('novel_fontsize',fontSize);};
+function openDrawer(){$('#drawer').classList.add('open');$('#overlay').classList.add('open');}function closeDrawer(){$('#drawer').classList.remove('open');$('#overlay').classList.remove('open');}$('#tocOpen').onclick=openDrawer;$('#tocOpen2').onclick=openDrawer;$('#tocClose').onclick=closeDrawer;$('#overlay').onclick=closeDrawer;
+async function init(){let data;try{const res=await fetch('./data.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error();data=await res.json();}catch(e){$('#novelTitle').textContent='加载失败';$('#chapterTitle').textContent='';$('#chapterContent').innerHTML='<p class="empty-tip">无法加载内容，请稍后刷新。</p>';return;}state.meta=data.meta||{};state.chapters=data.chapters||[];document.title=state.meta.title||'小说';$('#novelTitle').textContent=state.meta.title||'未命名小说';$('#novelAuthor').textContent=state.meta.author||'';renderToc();const params=new URLSearchParams(location.search);let id=params.get('c');if(!state.chapters.some(c=>c.id===id))id=state.chapters[0]?state.chapters[0].id:null;showChapter(id,false);}
+function renderToc(){const ol=$('#tocList');ol.innerHTML='';if(!state.chapters.length){ol.innerHTML='<div class="toc-empty">还没有章节</div>';return;}state.chapters.forEach(ch=>{const li=document.createElement('li');li.textContent=ch.title;li.dataset.id=ch.id;li.onclick=()=>{showChapter(ch.id);closeDrawer();};ol.appendChild(li);});}
+function showChapter(id,push=true){if(!id){$('#chapterTitle').textContent='还没有章节';$('#chapterMeta').textContent='';$('#chapterContent').innerHTML='<p class="empty-tip">作者还没有开始写作。</p>';$('#prevBtn').disabled=true;$('#nextBtn').disabled=true;return;}const idx=state.chapters.findIndex(c=>c.id===id);if(idx<0)return;const ch=state.chapters[idx];state.currentId=id;$('#chapterTitle').textContent=ch.title;$('#chapterMeta').textContent=`第 ${idx+1} 章 / 共 ${state.chapters.length} 章`+(ch.updatedAt?' · '+new Date(ch.updatedAt).toLocaleDateString('zh-CN'):'');const box=$('#chapterContent');box.innerHTML='';const text=(ch.content||'').replace(/\r\n/g,'\n');if(!text.trim()){box.innerHTML='<p class="empty-tip">本章暂无内容。</p>';}else{text.split(/\n+/).forEach(para=>{if(!para.trim())return;const p=document.createElement('p');p.textContent=para;box.appendChild(p);});}$('#prevBtn').disabled=idx===0;$('#nextBtn').disabled=idx===state.chapters.length-1;document.querySelectorAll('#tocList li').forEach(li=>li.classList.toggle('active',li.dataset.id===id));document.title=(ch.title?ch.title+' · ':'')+(state.meta.title||'小说');if(push){const url=new URL(location.href);url.searchParams.set('c',id);history.pushState({id},'',url);}window.scrollTo(0,0);}
+function gotoOffset(delta){const i=state.chapters.findIndex(c=>c.id===state.currentId);if(i<0)return;const j=i+delta;if(j<0||j>=state.chapters.length)return;showChapter(state.chapters[j].id);}
+$('#prevBtn').onclick=()=>gotoOffset(-1);$('#nextBtn').onclick=()=>gotoOffset(1);document.addEventListener('keydown',e=>{if(e.target.matches('input, textarea'))return;if(e.key==='ArrowLeft')gotoOffset(-1);if(e.key==='ArrowRight')gotoOffset(1);});window.addEventListener('popstate',()=>{const params=new URLSearchParams(location.search);const id=params.get('c')||(state.chapters[0]&&state.chapters[0].id);if(id&&id!==state.currentId)showChapter(id,false);});init();
+</script>
+</body>
+</html>
