@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>作者编辑台</title>
+<style>
+  :root{--bg:#f7f5f0;--card:#fff;--text:#2b2b2b;--muted:#8b8680;--accent:#7c5c3e;--border:#e6e2da;}
+  *{box-sizing:border-box;} html,body{margin:0;padding:0;height:100%;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+  #setup{max-width:440px;margin:10vh auto;padding:28px;background:var(--card);border:1px solid var(--border);border-radius:16px;}
+  #setup h1{font-size:1.15rem;margin:0 0 18px;} #setup label{display:block;font-size:.78rem;color:var(--muted);margin:12px 0 5px;}
+  #setup input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;font-size:.95rem;font-family:inherit;outline:none;} #setup input:focus{border-color:var(--accent);}
+  #setup button{width:100%;margin-top:18px;padding:12px;background:var(--accent);color:#fff;border:none;border-radius:10px;font-size:1rem;cursor:pointer;font-family:inherit;}
+  .note{font-size:.78rem;color:var(--muted);line-height:1.7;margin-top:14px;} #setupErr{color:#c0392b;font-size:.85rem;margin-top:10px;min-height:1.2em;}
+  #app{display:flex;flex-direction:column;height:100vh;} .top{display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--card);border-bottom:1px solid var(--border);} .top h1{font-size:1rem;margin:0;flex:1;}
+  .top button{padding:8px 14px;border:1px solid var(--border);background:#fff;border-radius:8px;cursor:pointer;font-size:.88rem;font-family:inherit;color:var(--text);} .top button:hover{border-color:var(--accent);color:var(--accent);} .top button.primary{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .layout{display:flex;flex:1;min-height:0;} .sidebar{width:260px;flex-shrink:0;background:var(--card);border-right:1px solid var(--border);display:flex;flex-direction:column;}
+  .sidebar-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:.85rem;color:var(--muted);} .sidebar-head button{border:none;background:transparent;color:var(--accent);cursor:pointer;font-size:.85rem;font-family:inherit;padding:4px 6px;}
+  #chapterList{list-style:none;margin:0;padding:8px;overflow-y:auto;flex:1;} #chapterList li{padding:10px 12px;border-radius:8px;cursor:pointer;font-size:.9rem;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} #chapterList li:hover{background:#f2efe8;} #chapterList li.active{background:#f2efe8;color:var(--accent);font-weight:600;}
+  .editor{flex:1;display:flex;flex-direction:column;min-width:0;padding:20px 24px;gap:14px;overflow-y:auto;} .field label{display:block;font-size:.78rem;color:var(--muted);margin-bottom:6px;}
+  .field input,.field textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:.95rem;font-family:inherit;outline:none;background:#fff;color:var(--text);} .field input:focus,.field textarea:focus{border-color:var(--accent);}
+  .field textarea{min-height:320px;resize:vertical;line-height:1.8;font-family:"Songti SC","Noto Serif SC",Georgia,serif;font-size:1rem;} .editor-actions{display:flex;gap:10px;flex-wrap:wrap;}
+  .editor-actions button{padding:10px 18px;border:1px solid var(--border);background:#fff;border-radius:10px;cursor:pointer;font-size:.9rem;font-family:inherit;color:var(--text);} .editor-actions button:hover{border-color:var(--accent);color:var(--accent);} .editor-actions button.primary{background:var(--accent);color:#fff;border-color:var(--accent);} .editor-actions button.danger{color:#c0392b;} .editor-actions button.danger:hover{border-color:#c0392b;}
+  .hint{font-size:.8rem;color:var(--muted);min-height:1.2em;} .empty-editor{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.95rem;}
+  @media (max-width:700px){.layout{flex-direction:column;}.sidebar{width:100%;height:170px;border-right:none;border-bottom:1px solid var(--border);}}
+</style>
+</head>
+<body>
+<div id="setup">
+  <h1>连接你的 GitHub 仓库</h1>
+  <label>GitHub 用户名</label><input id="cfgOwner" placeholder="例如 zhangsan">
+  <label>仓库名</label><input id="cfgRepo" value="novel">
+  <label>分支</label><input id="cfgBranch" value="main">
+  <label>Fine-grained Token</label><input id="cfgToken" type="password" placeholder="github_pat_...">
+  <button id="connectBtn">连接并开始编辑</button>
+  <div id="setupErr"></div>
+  <div class="note">Token 生成方式见文末第 5 步。Token 只保存在本机浏览器，不会上传到任何第三方。</div>
+</div>
+<div id="app" hidden>
+  <div class="top"><h1>作者编辑台</h1><button id="metaBtn">小说设置</button><button id="previewBtn">打开阅读页</button><button id="saveBtn" class="primary">保存到 GitHub</button><button id="resetBtn" title="重新配置">⚙</button></div>
+  <div class="layout">
+    <aside class="sidebar"><div class="sidebar-head"><span>章节</span><button id="newChapterBtn">＋ 新建</button></div><ul id="chapterList"></ul></aside>
+    <main class="editor" id="editorArea">
+      <div class="empty-editor" id="emptyEditor">从左侧选择章节，或新建一章。</div>
+      <div id="editForm" hidden>
+        <div class="field"><label>章节标题</label><input id="chTitle" type="text" placeholder="例如：第一章 初见"></div>
+        <div class="field"><label>正文（每行自动成为一段）</label><textarea id="chContent" placeholder="在这里写正文…"></textarea></div>
+        <div class="editor-actions"><button id="saveChapterBtn" class="primary">保存本章</button><button id="deleteChapterBtn" class="danger">删除本章</button><button id="moveUpBtn">上移</button><button id="moveDownBtn">下移</button></div>
+        <p class="hint" id="saveHint"></p>
+      </div>
+    </main>
+  </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);const CFG_KEY='novel_gh_config';let cfg={owner:'',repo:'novel',branch:'main',token:''};let sha=null;let data={meta:{},chapters:[]};let currentId=null;
+try{const saved=JSON.parse(localStorage.getItem(CFG_KEY)||'null');if(saved&&saved.owner&&saved.repo&&saved.token)cfg=saved;}catch{}
+function showSetup(msg){$('#setup').hidden=false;$('#app').hidden=true;$('#cfgOwner').value=cfg.owner||'';$('#cfgRepo').value=cfg.repo||'novel';$('#cfgBranch').value=cfg.branch||'main';$('#cfgToken').value=cfg.token||'';$('#setupErr').textContent=msg||'';}
+function showApp(){$('#setup').hidden=true;$('#app').hidden=false;}
+function b64encode(str){const bytes=new TextEncoder().encode(str);let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin);}
+function b64decode(b64){const bin=atob(b64.replace(/\s/g,''));const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new TextDecoder().decode(bytes);}
+const API=()=>`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data.json`;const HEADERS=()=>({'Authorization':`Bearer ${cfg.token}`,'Accept':'application/vnd.github+json','Content-Type':'application/json'});
+async function ghRead(){const res=await fetch(`${API()}?ref=${encodeURIComponent(cfg.branch)}`,{headers:HEADERS(),cache:'no-store'});if(res.status===404){sha=null;return{meta:{title:'我的小说',author:''},chapters:[]};}if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err.message||`读取失败 (${res.status})`);}const json=await res.json();sha=json.sha;return JSON.parse(b64decode(json.content));}
+async function ghWrite(dataObj){const body={message:`更新小说：${new Date().toLocaleString('zh-CN')}`,content:b64encode(JSON.stringify(dataObj,null,2)),branch:cfg.branch};if(sha)body.sha=sha;const res=await fetch(API(),{method:'PUT',headers:HEADERS(),body:JSON.stringify(body)});if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err.message||`保存失败 (${res.status})`);}const json=await res.json();sha=json.content&&json.content.sha;}
+$('#connectBtn').onclick=async()=>{const owner=$('#cfgOwner').value.trim();const repo=$('#cfgRepo').value.trim()||'novel';const branch=$('#cfgBranch').value.trim()||'main';const token=$('#cfgToken').value.trim();if(!owner||!token){$('#setupErr').textContent='请填写用户名和 Token';return;}$('#setupErr').textContent='连接中…';cfg={owner,repo,branch,token};try{data=await ghRead();data.meta=data.meta||{};data.chapters=data.chapters||[];localStorage.setItem(CFG_KEY,JSON.stringify(cfg));$('#setupErr').textContent='';showApp();renderList();if(data.chapters.length)selectChapter(data.chapters[0].id);else{$('#emptyEditor').hidden=false;$('#editForm').hidden=true;}}catch(err){$('#setupErr').textContent='连接失败：'+err.message;}};
+$('#resetBtn').onclick=()=>{if(confirm('重新配置 GitHub 连接？（不会删除已保存的内容）'))showSetup();};
+function renderList(){const ul=$('#chapterList');ul.innerHTML='';data.chapters.forEach(ch=>{const li=document.createElement('li');li.textContent=ch.title||'（无标题）';if(ch.id===currentId)li.classList.add('active');li.onclick=()=>selectChapter(ch.id);ul.appendChild(li);});}
+function selectChapter(id){currentId=id;const ch=data.chapters.find(c=>c.id===id);if(!ch)return;$('#emptyEditor').hidden=true;$('#editForm').hidden=false;$('#chTitle').value=ch.title||'';$('#chContent').value=ch.content||'';$('#saveHint').textContent='';renderList();}
+$('#newChapterBtn').onclick=()=>{const ch={id:'c'+Date.now().toString(36),title:'新章节',content:'',updatedAt:Date.now()};data.chapters.push(ch);renderList();selectChapter(ch.id);$('#chTitle').focus();$('#chTitle').select();};
+function collectCurrent(){const ch=data.chapters.find(c=>c.id===currentId);if(!ch)return;ch.title=$('#chTitle').value.trim()||'（无标题）';ch.content=$('#chContent').value;ch.updatedAt=Date.now();}
+async function saveAll(msgEl){if(msgEl)msgEl.textContent='保存中…';try{await ghWrite(data);if(msgEl)msgEl.textContent='已保存到 GitHub ✓ '+new Date().toLocaleTimeString('zh-CN');}catch(err){if(msgEl)msgEl.textContent='保存失败：'+err.message;alert('保存失败：'+err.message+'\n\n请检查 Token 权限（Contents: Read and write）和网络。');}}
+$('#saveChapterBtn').onclick=async()=>{collectCurrent();renderList();await saveAll($('#saveHint'));};
+$('#saveBtn').onclick=async()=>{collectCurrent();renderList();await saveAll($('#saveHint'));};
+$('#deleteChapterBtn').onclick=async()=>{if(!currentId)return;if(!confirm('确定删除这一章吗？此操作会提交到 GitHub，难以撤销。'))return;data.chapters=data.chapters.filter(c=>c.id!==currentId);currentId=data.chapters[0]?data.chapters[0].id:null;if(currentId)selectChapter(currentId);else{$('#emptyEditor').hidden=false;$('#editForm').hidden=true;}renderList();await saveAll($('#saveHint'));};
+function moveChapter(delta){const i=data.chapters.findIndex(c=>c.id===currentId);const j=i+delta;if(i<0||j<0||j>=data.chapters.length)return;[data.chapters[i],data.chapters[j]]=[data.chapters[j],data.chapters[i]];renderList();saveAll($('#saveHint'));}
+$('#moveUpBtn').onclick=()=>moveChapter(-1);$('#moveDownBtn').onclick=()=>moveChapter(1);
+$('#metaBtn').onclick=async()=>{const title=prompt('小说标题',data.meta.title||'');if(title===null)return;const author=prompt('作者署名',data.meta.author||'');if(author===null)return;data.meta.title=title.trim()||'未命名小说';data.meta.author=author.trim();await saveAll($('#saveHint'));};
+$('#previewBtn').onclick=()=>{window.open(`https://${cfg.owner}.github.io/${cfg.repo}/`,'_blank');};
+if(cfg.owner&&cfg.repo&&cfg.token){$('#setupErr').textContent='自动连接中…';$('#connectBtn').click();}else{showSetup();}
+</script>
+</body>
+</html>
