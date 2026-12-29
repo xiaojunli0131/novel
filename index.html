@@ -4,63 +4,152 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>阅读</title>
+<script>
+/* 尽早设定主题，避免首屏闪烁 */
+(function(){
+  var t = null;
+  try { t = localStorage.getItem('novel_theme'); } catch(e){}
+  if(t !== 'dark' && t !== 'light'){
+    t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
 <style>
-  :root{--bg:#f7f5f0;--card:#fff;--text:#2b2b2b;--muted:#8b8680;--accent:#7c5c3e;--border:#e6e2da;--fs:19px;}
+  :root{
+    --bg:#f7f5f0; --card:#ffffff; --text:#2b2b2b; --muted:#8b8680;
+    --accent:#7c5c3e; --border:#e6e2da; --hover-bg:#f2efe8;
+    --topbar-bg:rgba(247,245,240,.92);
+    --read-dot:#7c9c6c;
+    --fs:19px;
+  }
+  :root[data-theme="dark"]{
+    --bg:#181715; --card:#242220; --text:#d9d4ca; --muted:#8f8a82;
+    --accent:#c69c6d; --border:#3a3632; --hover-bg:#2f2c28;
+    --topbar-bg:rgba(24,23,21,.92);
+    --read-dot:#8fbf7a;
+  }
+
   *{box-sizing:border-box;} html,body{margin:0;padding:0;}
-  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;}
-  .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 16px;background:rgba(247,245,240,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);}
-  .icon-btn{border:none;background:transparent;cursor:pointer;font-size:16px;color:var(--muted);padding:6px 10px;border-radius:8px;transition:.15s;}
-  .icon-btn:hover{background:#eeeae2;color:var(--accent);}
-  .brand{flex:1;text-align:center;overflow:hidden;}
-  .brand h1{font-size:1rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .brand p{font-size:.72rem;margin:2px 0 0;color:var(--muted);}
-  .font-tools{display:flex;gap:2px;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    transition:background-color .25s ease, color .25s ease;
+  }
 
-  .progress-track{position:sticky;top:53px;z-index:19;height:3px;background:transparent;}
-  .progress-fill{height:3px;width:0;background:var(--accent);opacity:.55;transition:width .08s linear;}
+  .topbar{
+    position:sticky; top:0; z-index:20;
+    display:flex; align-items:center; gap:10px;
+    padding:10px 16px;
+    background:var(--topbar-bg);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--border);
+    transition:background-color .25s ease, border-color .25s ease;
+  }
+  .icon-btn{
+    border:none; background:transparent; cursor:pointer;
+    font-size:16px; color:var(--muted); padding:6px 10px; border-radius:8px;
+    transition:.15s; font-family:inherit;
+  }
+  .icon-btn:hover{ background:var(--hover-bg); color:var(--accent); }
+  .brand{ flex:1; text-align:center; overflow:hidden; }
+  .brand h1{ font-size:1rem; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .brand p{ font-size:.72rem; margin:2px 0 0; color:var(--muted); }
+  .font-tools{ display:flex; gap:2px; align-items:center; }
 
-  #reader{max-width:760px;margin:0 auto;padding:28px 20px 60px;}
-  .chapter-title{font-size:1.55em;font-weight:700;text-align:center;margin:20px 0 6px;line-height:1.4;}
-  .chapter-meta{text-align:center;color:var(--muted);font-size:.82rem;margin-bottom:30px;}
-  .content{font-family:"Songti SC","Noto Serif SC",Georgia,serif;font-size:var(--fs);line-height:1.95;color:var(--text);}
-  .content p{margin:0 0 1.15em;text-indent:2em;}
-  .content .empty-tip{text-indent:0;color:var(--muted);}
-  .chapter-nav{display:flex;gap:12px;margin-top:52px;padding-top:26px;border-top:1px solid var(--border);}
-  .chapter-nav button{flex:1;padding:14px 12px;border:1px solid var(--border);background:var(--card);border-radius:12px;font-size:.98rem;color:var(--text);cursor:pointer;transition:.15s;font-family:inherit;}
-  .chapter-nav button:hover:not(:disabled){border-color:var(--accent);color:var(--accent);box-shadow:0 2px 10px rgba(124,92,62,.12);}
-  .chapter-nav button:disabled{opacity:.35;cursor:not-allowed;}
+  .theme-btn{
+    border:1px solid var(--border); background:var(--card);
+    cursor:pointer; color:var(--text);
+    font-size:15px; padding:5px 9px; border-radius:8px;
+    transition:.15s; font-family:inherit; line-height:1;
+  }
+  .theme-btn:hover{ border-color:var(--accent); color:var(--accent); }
 
-  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:30;opacity:0;pointer-events:none;transition:opacity .25s;}
-  .overlay.open{opacity:1;pointer-events:auto;}
-  .drawer{position:fixed;top:0;left:0;bottom:0;width:300px;max-width:85vw;background:var(--card);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .25s ease;z-index:40;display:flex;flex-direction:column;}
-  .drawer.open{transform:translateX(0);}
-  .drawer-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--border);font-weight:600;}
-  .drawer-head button{border:none;background:transparent;font-size:22px;color:var(--muted);cursor:pointer;line-height:1;padding:0 4px;}
+  .progress-track{ position:sticky; top:53px; z-index:19; height:3px; background:transparent; }
+  .progress-fill{ height:3px; width:0; background:var(--accent); opacity:.55; transition:width .08s linear; }
 
-  .resume-box{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px;}
-  .resume-label{font-size:.75rem;color:var(--muted);}
-  .resume-row{display:flex;align-items:center;gap:8px;}
-  .resume-text{flex:1;font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .resume-btn{padding:6px 12px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:8px;cursor:pointer;font-size:.82rem;font-family:inherit;}
-  .resume-btn:hover{opacity:.9;}
+  #reader{ max-width:760px; margin:0 auto; padding:28px 20px 60px; }
+  .chapter-title{ font-size:1.55em; font-weight:700; text-align:center; margin:20px 0 6px; line-height:1.4; }
+  .chapter-meta{ text-align:center; color:var(--muted); font-size:.82rem; margin-bottom:30px; }
+  .content{
+    font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,serif;
+    font-size:var(--fs); line-height:1.95; color:var(--text);
+  }
+  .content p{ margin:0 0 1.15em; text-indent:2em; }
+  .content .empty-tip{ text-indent:0; color:var(--muted); }
 
-  #tocList{list-style:none;margin:0;padding:8px;overflow-y:auto;flex:1;}
-  #tocList li{display:flex;align-items:center;gap:6px;padding:11px 14px;border-radius:9px;cursor:pointer;font-size:.94rem;line-height:1.45;transition:.12s;}
-  #tocList li:hover{background:#f2efe8;}
-  #tocList li.active{background:#f2efe8;color:var(--accent);font-weight:600;}
-  #tocList li .toc-text{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  #tocList li .read-dot{font-size:.7rem;color:#7c9c6c;flex-shrink:0;}
-  .toc-empty{padding:24px 16px;color:var(--muted);font-size:.9rem;}
+  .chapter-nav{ display:flex; gap:12px; margin-top:52px; padding-top:26px; border-top:1px solid var(--border); }
+  .chapter-nav button{
+    flex:1; padding:14px 12px; border:1px solid var(--border);
+    background:var(--card); border-radius:12px;
+    font-size:.98rem; color:var(--text); cursor:pointer;
+    transition:.15s; font-family:inherit;
+  }
+  .chapter-nav button:hover:not(:disabled){
+    border-color:var(--accent); color:var(--accent);
+    box-shadow:0 2px 10px rgba(124,92,62,.12);
+  }
+  .chapter-nav button:disabled{ opacity:.35; cursor:not-allowed; }
 
-  .drawer-foot{padding:12px 16px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;}
-  .drawer-foot button{border:1px solid var(--border);background:#fff;color:var(--muted);border-radius:8px;padding:6px 12px;font-size:.8rem;cursor:pointer;font-family:inherit;}
-  .drawer-foot button:hover{border-color:#c0392b;color:#c0392b;}
+  .overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:30;
+    opacity:0; pointer-events:none; transition:opacity .25s;
+  }
+  .overlay.open{ opacity:1; pointer-events:auto; }
+
+  .drawer{
+    position:fixed; top:0; left:0; bottom:0; width:300px; max-width:85vw;
+    background:var(--card); border-right:1px solid var(--border);
+    transform:translateX(-100%); transition:transform .25s ease; z-index:40;
+    display:flex; flex-direction:column;
+  }
+  .drawer.open{ transform:translateX(0); }
+  .drawer-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 18px; border-bottom:1px solid var(--border); font-weight:600;
+  }
+  .drawer-head button{
+    border:none; background:transparent; font-size:22px; color:var(--muted);
+    cursor:pointer; line-height:1; padding:0 4px;
+  }
+  .drawer-head button:hover{ color:var(--text); }
+
+  .resume-box{ padding:12px 16px; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:8px; }
+  .resume-label{ font-size:.75rem; color:var(--muted); }
+  .resume-row{ display:flex; align-items:center; gap:8px; }
+  .resume-text{ flex:1; font-size:.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .resume-btn{
+    padding:6px 12px; border:1px solid var(--accent);
+    background:var(--accent); color:#fff; border-radius:8px;
+    cursor:pointer; font-size:.82rem; font-family:inherit;
+  }
+  .resume-btn:hover{ opacity:.9; }
+
+  #tocList{ list-style:none; margin:0; padding:8px; overflow-y:auto; flex:1; }
+  #tocList li{
+    display:flex; align-items:center; gap:6px;
+    padding:11px 14px; border-radius:9px; cursor:pointer;
+    font-size:.94rem; line-height:1.45; transition:.12s;
+  }
+  #tocList li:hover{ background:var(--hover-bg); }
+  #tocList li.active{ background:var(--hover-bg); color:var(--accent); font-weight:600; }
+  #tocList li .toc-text{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #tocList li .read-dot{ font-size:.7rem; color:var(--read-dot); flex-shrink:0; }
+  .toc-empty{ padding:24px 16px; color:var(--muted); font-size:.9rem; }
+
+  .drawer-foot{ padding:12px 16px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; }
+  .drawer-foot button{
+    border:1px solid var(--border); background:var(--card); color:var(--muted);
+    border-radius:8px; padding:6px 12px; font-size:.8rem; cursor:pointer; font-family:inherit;
+  }
+  .drawer-foot button:hover{ border-color:#c0392b; color:#c0392b; }
 
   @media (max-width:600px){
-    #reader{padding:20px 16px 48px;}
-    .chapter-title{font-size:1.3em;}
-    .chapter-nav{gap:8px;}
-    .chapter-nav button{padding:12px 6px;font-size:.9rem;}
+    #reader{ padding:20px 16px 48px; }
+    .chapter-title{ font-size:1.3em; }
+    .chapter-nav{ gap:8px; }
+    .chapter-nav button{ padding:12px 6px; font-size:.9rem; }
   }
 </style>
 </head>
@@ -75,6 +164,7 @@
   <div class="font-tools">
     <button id="fontDec" class="icon-btn" title="缩小字号">A−</button>
     <button id="fontInc" class="icon-btn" title="放大字号">A＋</button>
+    <button id="themeBtn" class="theme-btn" title="切换黑夜模式">🌙</button>
   </div>
 </div>
 <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
@@ -113,7 +203,45 @@
 const $ = s => document.querySelector(s);
 const state = { meta:{}, chapters:[], currentId:null };
 
-/* ===== 阅读历史（存在读者本地浏览器） ===== */
+/* ===== 主题切换 ===== */
+const THEME_KEY = 'novel_theme';
+function currentTheme(){
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+}
+function applyThemeButton(){
+  const btn = $('#themeBtn');
+  if(!btn) return;
+  if(currentTheme() === 'dark'){
+    btn.textContent = '☀';
+    btn.title = '切换到白天模式';
+  } else {
+    btn.textContent = '🌙';
+    btn.title = '切换到黑夜模式';
+  }
+}
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  try { localStorage.setItem(THEME_KEY, t); } catch(e){}
+  applyThemeButton();
+}
+$('#themeBtn').onclick = () => {
+  setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+};
+applyThemeButton();
+
+/* 如果读者尚未手动选择，跟随系统配色变化 */
+(function(){
+  const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if(!mq || !mq.addEventListener) return;
+  mq.addEventListener('change', e => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch(err){}
+    if(saved === 'dark' || saved === 'light') return;
+    setTheme(e.matches ? 'dark' : 'light');
+  });
+})();
+
+/* ===== 阅读历史 ===== */
 const HISTORY_KEY = 'novel_reader_history';
 let history_ = loadHistory();
 
@@ -148,7 +276,7 @@ $('#fontDec').onclick = () => {
 
 /* ===== 目录抽屉 ===== */
 function openDrawer(){
-  renderToc();          // 打开时刷新已读标记
+  renderToc();
   renderResumeBox();
   $('#drawer').classList.add('open');
   $('#overlay').classList.add('open');
@@ -162,7 +290,7 @@ $('#tocOpen2').onclick = openDrawer;
 $('#tocClose').onclick = closeDrawer;
 $('#overlay').onclick = closeDrawer;
 
-/* ===== 进度条 / 进度保存 ===== */
+/* ===== 进度条 ===== */
 let scrollSaveTimer = null;
 function updateProgressBar(){
   const el = document.getElementById('progressFill');
@@ -254,11 +382,6 @@ async function init(){
   renderToc();
   renderResumeBox();
 
-  /* 决定打开哪一章：
-     - URL 有 ?c=xxx 且有效 → 用指定章节，从头开始读
-     - 否则，如果有上次阅读记录 → 自动恢复并滚动到上次位置
-     - 否则 → 第一章
-  */
   const params = new URLSearchParams(location.search);
   let id = params.get('c');
   let restore = false;
@@ -303,7 +426,6 @@ function renderToc(){
 
 /* ===== 显示章节 ===== */
 function showChapter(id, push = true, restoreScroll = false){
-  // 切换前保存上一章进度
   if(state.currentId && state.currentId !== id){
     clearTimeout(scrollSaveTimer);
     saveProgressNow();
@@ -346,7 +468,6 @@ function showChapter(id, push = true, restoreScroll = false){
   $('#prevBtn').disabled = idx === 0;
   $('#nextBtn').disabled = idx === state.chapters.length - 1;
 
-  // 重新渲染目录（已读 ✓ 可能变化）
   renderToc();
   renderResumeBox();
 
@@ -358,7 +479,6 @@ function showChapter(id, push = true, restoreScroll = false){
     history.pushState({ id }, '', url);
   }
 
-  // 处理滚动位置：等布局稳定后再滚
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       if(restoreScroll && history_.last && history_.last.id === id && history_.last.scrollPct > 0){
