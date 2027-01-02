@@ -12,7 +12,8 @@
   #setup h1{font-size:1.15rem;margin:0 0 18px;} #setup label{display:block;font-size:.78rem;color:var(--muted);margin:12px 0 5px;}
   #setup input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;font-size:.95rem;font-family:inherit;outline:none;} #setup input:focus{border-color:var(--accent);}
   #setup button{width:100%;margin-top:18px;padding:12px;background:var(--accent);color:#fff;border:none;border-radius:10px;font-size:1rem;cursor:pointer;font-family:inherit;}
-  .note{font-size:.78rem;color:var(--muted);line-height:1.7;margin-top:14px;} #setupErr{color:#c0392b;font-size:.85rem;margin-top:10px;min-height:1.2em;}
+  .note{font-size:.78rem;color:var(--muted);line-height:1.7;margin-top:14px;} #setupErr{color:#c0392b;font-size:.85rem;margin-top:10px;min-height:1.2em;word-break:break-all;}
+  #diag{font-size:.78rem;color:var(--muted);background:#faf8f4;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:12px;white-space:pre-wrap;font-family:Consolas,Monaco,monospace;max-height:200px;overflow-y:auto;display:none;}
   #app{display:flex;flex-direction:column;height:100vh;} .top{display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--card);border-bottom:1px solid var(--border);} .top h1{font-size:1rem;margin:0;flex:1;}
   .top button{padding:8px 14px;border:1px solid var(--border);background:#fff;border-radius:8px;cursor:pointer;font-size:.88rem;font-family:inherit;color:var(--text);} .top button:hover{border-color:var(--accent);color:var(--accent);} .top button.primary{background:var(--accent);color:#fff;border-color:var(--accent);}
   .layout{display:flex;flex:1;min-height:0;} .sidebar{width:260px;flex-shrink:0;background:var(--card);border-right:1px solid var(--border);display:flex;flex-direction:column;}
@@ -35,7 +36,8 @@
   <label>Fine-grained Token</label><input id="cfgToken" type="password" placeholder="github_pat_...">
   <button id="connectBtn">连接并开始编辑</button>
   <div id="setupErr"></div>
-  <div class="note">Token 生成方式见文末第 5 步。Token 只保存在本机浏览器，不会上传到任何第三方。</div>
+  <div id="diag"></div>
+  <div class="note">Token 只保存在本机浏览器。连接失败时下方会显示详细诊断信息。</div>
 </div>
 <div id="app" hidden>
   <div class="top"><h1>作者编辑台</h1><button id="metaBtn">小说设置</button><button id="previewBtn">打开阅读页</button><button id="saveBtn" class="primary">保存到 GitHub</button><button id="resetBtn" title="重新配置">⚙</button></div>
@@ -53,30 +55,170 @@
   </div>
 </div>
 <script>
-const $=s=>document.querySelector(s);const CFG_KEY='novel_gh_config';let cfg={owner:'',repo:'novel',branch:'main',token:''};let sha=null;let data={meta:{},chapters:[]};let currentId=null;
+const $=s=>document.querySelector(s);
+const CFG_KEY='novel_gh_config';
+let cfg={owner:'',repo:'novel',branch:'main',token:''};
+let sha=null; let data={meta:{},chapters:[]}; let currentId=null;
 try{const saved=JSON.parse(localStorage.getItem(CFG_KEY)||'null');if(saved&&saved.owner&&saved.repo&&saved.token)cfg=saved;}catch{}
-function showSetup(msg){$('#setup').hidden=false;$('#app').hidden=true;$('#cfgOwner').value=cfg.owner||'';$('#cfgRepo').value=cfg.repo||'novel';$('#cfgBranch').value=cfg.branch||'main';$('#cfgToken').value=cfg.token||'';$('#setupErr').textContent=msg||'';}
-function showApp(){$('#setup').hidden=true;$('#app').hidden=false;}
+
+function diag(msg){
+  const el=$('#diag');
+  el.style.display='block';
+  el.textContent += (el.textContent?'\n':'') + '· ' + msg;
+}
+function clearDiag(){ const el=$('#diag'); el.textContent=''; el.style.display='none'; }
+
+function showSetup(msg){
+  $('#setup').hidden=false; $('#app').hidden=true;
+  $('#cfgOwner').value=cfg.owner||''; $('#cfgRepo').value=cfg.repo||'novel';
+  $('#cfgBranch').value=cfg.branch||'main'; $('#cfgToken').value=cfg.token||'';
+  $('#setupErr').textContent=msg||'';
+}
+function showApp(){ $('#setup').hidden=true; $('#app').hidden=false; }
+
 function b64encode(str){const bytes=new TextEncoder().encode(str);let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin);}
 function b64decode(b64){const bin=atob(b64.replace(/\s/g,''));const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new TextDecoder().decode(bytes);}
-const API=()=>`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data.json`;const HEADERS=()=>({'Authorization':`Bearer ${cfg.token}`,'Accept':'application/vnd.github+json','Content-Type':'application/json'});
-async function ghRead(){const res=await fetch(`${API()}?ref=${encodeURIComponent(cfg.branch)}`,{headers:HEADERS(),cache:'no-store'});if(res.status===404){sha=null;return{meta:{title:'我的小说',author:''},chapters:[]};}if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err.message||`读取失败 (${res.status})`);}const json=await res.json();sha=json.sha;return JSON.parse(b64decode(json.content));}
-async function ghWrite(dataObj){const body={message:`更新小说：${new Date().toLocaleString('zh-CN')}`,content:b64encode(JSON.stringify(dataObj,null,2)),branch:cfg.branch};if(sha)body.sha=sha;const res=await fetch(API(),{method:'PUT',headers:HEADERS(),body:JSON.stringify(body)});if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err.message||`保存失败 (${res.status})`);}const json=await res.json();sha=json.content&&json.content.sha;}
-$('#connectBtn').onclick=async()=>{const owner=$('#cfgOwner').value.trim();const repo=$('#cfgRepo').value.trim()||'novel';const branch=$('#cfgBranch').value.trim()||'main';const token=$('#cfgToken').value.trim();if(!owner||!token){$('#setupErr').textContent='请填写用户名和 Token';return;}$('#setupErr').textContent='连接中…';cfg={owner,repo,branch,token};try{data=await ghRead();data.meta=data.meta||{};data.chapters=data.chapters||[];localStorage.setItem(CFG_KEY,JSON.stringify(cfg));$('#setupErr').textContent='';showApp();renderList();if(data.chapters.length)selectChapter(data.chapters[0].id);else{$('#emptyEditor').hidden=false;$('#editForm').hidden=true;}}catch(err){$('#setupErr').textContent='连接失败：'+err.message;}};
-$('#resetBtn').onclick=()=>{if(confirm('重新配置 GitHub 连接？（不会删除已保存的内容）'))showSetup();};
+
+/* 核心：统一的 fetch + JSON 解析，把"空响应"和"非 JSON"分别报清楚 */
+async function ghFetch(url, options, label){
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch(e){
+    diag(`${label}：网络请求失败 (${e.message})。可能是网络拦截、离线、或代理问题。`);
+    throw new Error('网络请求失败：' + e.message);
+  }
+  let text = '';
+  try {
+    text = await res.text();
+  } catch(e){
+    diag(`${label}：读取响应体失败 (${e.message})。`);
+    throw new Error('读取响应失败');
+  }
+  if(!text){
+    diag(`${label}：服务器返回空响应 (HTTP ${res.status})。这通常是网络被中间拦截，或 api.github.com 无法访问。`);
+    throw new Error(`服务器返回空响应 (HTTP ${res.status})。请检查网络（切换热点/VPN）、浏览器插件是否拦截 api.github.com。`);
+  }
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch(e){
+    diag(`${label}：响应不是有效 JSON (HTTP ${res.status})。前 200 字符：\n${text.slice(0,200)}`);
+    throw new Error(`响应不是有效 JSON (HTTP ${res.status})`);
+  }
+  if(!res.ok){
+    diag(`${label}：GitHub 返回错误 (HTTP ${res.status})，message=${json.message||'无'}`);
+    throw new Error(`HTTP ${res.status}：${json.message || '未知错误'}`);
+  }
+  return json;
+}
+
+const API=()=>`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data.json`;
+const HEADERS=()=>({
+  'Authorization':`Bearer ${cfg.token}`,
+  'Accept':'application/vnd.github+json',
+  'Content-Type':'application/json'
+});
+
+async function ghRead(){
+  const label='读取 data.json';
+  let res;
+  try {
+    res = await fetch(`${API()}?ref=${encodeURIComponent(cfg.branch)}`, { headers: HEADERS(), cache: 'no-store' });
+  } catch(e){
+    diag(`${label}：fetch 抛出异常 (${e.message})。`);
+    throw new Error('网络请求失败：' + e.message);
+  }
+  if(res.status === 404){
+    /* 检测是仓库不存在还是文件不存在 */
+    diag(`${label}：返回 404，检查仓库名 "${cfg.owner}/${cfg.repo}" 和分支 "${cfg.branch}" 是否正确。`);
+    sha = null;
+    return { meta:{ title:'我的小说', author:'' }, chapters:[] };
+  }
+  let text='';
+  try { text = await res.text(); } catch(e){ diag(`${label}：读取响应失败 (${e.message})。`); throw new Error('读取响应失败'); }
+  if(!text){
+    diag(`${label}：服务器返回空响应 (HTTP ${res.status})。`);
+    throw new Error(`服务器返回空响应 (HTTP ${res.status})。请检查：1) 网络是否正常 2) 关闭 VPN/代理 3) 换手机热点试试。`);
+  }
+  let json;
+  try { json = JSON.parse(text); } catch(e){
+    diag(`${label}：响应不是 JSON (HTTP ${res.status})。前 200 字符：\n${text.slice(0,200)}`);
+    throw new Error(`响应不是有效 JSON (HTTP ${res.status})`);
+  }
+  if(!res.ok){
+    diag(`${label}：HTTP ${res.status}，${json.message||'无 message'}`);
+    throw new Error(`HTTP ${res.status}：${json.message||'未知错误'}`);
+  }
+  sha = json.sha;
+  if(!json.content){
+    diag(`${label}：响应里没有 content 字段，可能是仓库太大或响应被裁剪。`);
+    throw new Error('响应缺少 content');
+  }
+  try {
+    return JSON.parse(b64decode(json.content));
+  } catch(e){
+    diag(`${label}：data.json 内容不是有效 JSON：${e.message}`);
+    throw new Error('data.json 内容格式错误');
+  }
+}
+
+async function ghWrite(dataObj){
+  const body={
+    message:`更新小说：${new Date().toLocaleString('zh-CN')}`,
+    content:b64encode(JSON.stringify(dataObj,null,2)),
+    branch:cfg.branch
+  };
+  if(sha) body.sha = sha;
+  const json = await ghFetch(API(), { method:'PUT', headers:HEADERS(), body:JSON.stringify(body) }, '保存 data.json');
+  sha = json.content && json.content.sha;
+}
+
+$('#connectBtn').onclick = async () => {
+  clearDiag();
+  const owner=$('#cfgOwner').value.trim();
+  const repo=$('#cfgRepo').value.trim()||'novel';
+  const branch=$('#cfgBranch').value.trim()||'main';
+  let token=$('#cfgToken').value.trim();
+  if(!owner||!token){ $('#setupErr').textContent='请填写用户名和 Token'; return; }
+  if(/\s/.test(token)){ $('#setupErr').textContent='Token 里混入了空格或换行，请重新复制粘贴。'; diag('Token 含空白字符，已拒绝。'); return; }
+  $('#setupErr').textContent='连接中…';
+  cfg={owner,repo,branch,token};
+  try {
+    data = await ghRead();
+    data.meta = data.meta||{}; data.chapters = data.chapters||[];
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    $('#setupErr').textContent=''; clearDiag();
+    showApp(); renderList();
+    if(data.chapters.length) selectChapter(data.chapters[0].id);
+    else { $('#emptyEditor').hidden=false; $('#editForm').hidden=true; }
+  } catch(err){
+    $('#setupErr').textContent = '连接失败：' + err.message;
+    diag('→ 请参考上方诊断信息定位问题。');
+  }
+};
+
+$('#resetBtn').onclick=()=>{ if(confirm('重新配置 GitHub 连接？')){ clearDiag(); showSetup(); } };
 function renderList(){const ul=$('#chapterList');ul.innerHTML='';data.chapters.forEach(ch=>{const li=document.createElement('li');li.textContent=ch.title||'（无标题）';if(ch.id===currentId)li.classList.add('active');li.onclick=()=>selectChapter(ch.id);ul.appendChild(li);});}
 function selectChapter(id){currentId=id;const ch=data.chapters.find(c=>c.id===id);if(!ch)return;$('#emptyEditor').hidden=true;$('#editForm').hidden=false;$('#chTitle').value=ch.title||'';$('#chContent').value=ch.content||'';$('#saveHint').textContent='';renderList();}
 $('#newChapterBtn').onclick=()=>{const ch={id:'c'+Date.now().toString(36),title:'新章节',content:'',updatedAt:Date.now()};data.chapters.push(ch);renderList();selectChapter(ch.id);$('#chTitle').focus();$('#chTitle').select();};
 function collectCurrent(){const ch=data.chapters.find(c=>c.id===currentId);if(!ch)return;ch.title=$('#chTitle').value.trim()||'（无标题）';ch.content=$('#chContent').value;ch.updatedAt=Date.now();}
-async function saveAll(msgEl){if(msgEl)msgEl.textContent='保存中…';try{await ghWrite(data);if(msgEl)msgEl.textContent='已保存到 GitHub ✓ '+new Date().toLocaleTimeString('zh-CN');}catch(err){if(msgEl)msgEl.textContent='保存失败：'+err.message;alert('保存失败：'+err.message+'\n\n请检查 Token 权限（Contents: Read and write）和网络。');}}
+async function saveAll(msgEl){if(msgEl)msgEl.textContent='保存中…';try{await ghWrite(data);if(msgEl)msgEl.textContent='已保存到 GitHub ✓ '+new Date().toLocaleTimeString('zh-CN');}catch(err){if(msgEl)msgEl.textContent='保存失败：'+err.message;alert('保存失败：'+err.message);}}
 $('#saveChapterBtn').onclick=async()=>{collectCurrent();renderList();await saveAll($('#saveHint'));};
 $('#saveBtn').onclick=async()=>{collectCurrent();renderList();await saveAll($('#saveHint'));};
-$('#deleteChapterBtn').onclick=async()=>{if(!currentId)return;if(!confirm('确定删除这一章吗？此操作会提交到 GitHub，难以撤销。'))return;data.chapters=data.chapters.filter(c=>c.id!==currentId);currentId=data.chapters[0]?data.chapters[0].id:null;if(currentId)selectChapter(currentId);else{$('#emptyEditor').hidden=false;$('#editForm').hidden=true;}renderList();await saveAll($('#saveHint'));};
+$('#deleteChapterBtn').onclick=async()=>{if(!currentId)return;if(!confirm('确定删除这一章？'))return;data.chapters=data.chapters.filter(c=>c.id!==currentId);currentId=data.chapters[0]?data.chapters[0].id:null;if(currentId)selectChapter(currentId);else{$('#emptyEditor').hidden=false;$('#editForm').hidden=true;}renderList();await saveAll($('#saveHint'));};
 function moveChapter(delta){const i=data.chapters.findIndex(c=>c.id===currentId);const j=i+delta;if(i<0||j<0||j>=data.chapters.length)return;[data.chapters[i],data.chapters[j]]=[data.chapters[j],data.chapters[i]];renderList();saveAll($('#saveHint'));}
 $('#moveUpBtn').onclick=()=>moveChapter(-1);$('#moveDownBtn').onclick=()=>moveChapter(1);
 $('#metaBtn').onclick=async()=>{const title=prompt('小说标题',data.meta.title||'');if(title===null)return;const author=prompt('作者署名',data.meta.author||'');if(author===null)return;data.meta.title=title.trim()||'未命名小说';data.meta.author=author.trim();await saveAll($('#saveHint'));};
 $('#previewBtn').onclick=()=>{window.open(`https://${cfg.owner}.github.io/${cfg.repo}/`,'_blank');};
-if(cfg.owner&&cfg.repo&&cfg.token){$('#setupErr').textContent='自动连接中…';$('#connectBtn').click();}else{showSetup();}
+
+/* 初始化：如果存过 config，尝试自动连接 */
+if(cfg.owner&&cfg.repo&&cfg.token){
+  $('#setupErr').textContent='自动连接中…';
+  $('#connectBtn').click();
+} else {
+  showSetup();
+}
 </script>
 </body>
 </html>
