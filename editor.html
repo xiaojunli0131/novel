@@ -13,7 +13,7 @@
   #setup input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;font-size:.95rem;font-family:inherit;outline:none;} #setup input:focus{border-color:var(--accent);}
   #setup button{width:100%;margin-top:18px;padding:12px;background:var(--accent);color:#fff;border:none;border-radius:10px;font-size:1rem;cursor:pointer;font-family:inherit;}
   .note{font-size:.78rem;color:var(--muted);line-height:1.7;margin-top:14px;} #setupErr{color:#c0392b;font-size:.85rem;margin-top:10px;min-height:1.2em;word-break:break-all;}
-  #diag{font-size:.78rem;color:var(--muted);background:#faf8f4;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:12px;white-space:pre-wrap;font-family:Consolas,Monaco,monospace;max-height:220px;overflow-y:auto;display:none;}
+  #diag{font-size:.78rem;color:var(--muted);background:#faf8f4;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:12px;white-space:pre-wrap;font-family:Consolas,Monaco,monospace;max-height:240px;overflow-y:auto;display:none;}
   #app{display:flex;flex-direction:column;height:100vh;} .top{display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--card);border-bottom:1px solid var(--border);} .top h1{font-size:1rem;margin:0;flex:1;}
   .top button{padding:8px 14px;border:1px solid var(--border);background:#fff;border-radius:8px;cursor:pointer;font-size:.88rem;font-family:inherit;color:var(--text);} .top button:hover{border-color:var(--accent);color:var(--accent);} .top button.primary{background:var(--accent);color:#fff;border-color:var(--accent);}
   .layout{display:flex;flex:1;min-height:0;} .sidebar{width:260px;flex-shrink:0;background:var(--card);border-right:1px solid var(--border);display:flex;flex-direction:column;}
@@ -37,7 +37,7 @@
   <button id="connectBtn">连接并开始编辑</button>
   <div id="setupErr"></div>
   <div id="diag"></div>
-  <div class="note">支持大文件自动降级读取（download_url）。Token 只保存在本机浏览器。</div>
+  <div class="note">支持 1–100MB 大文件（raw 端点直读）。Token 只保存在本机浏览器。</div>
 </div>
 <div id="app" hidden>
   <div class="top"><h1>作者编辑台</h1><button id="metaBtn">小说设置</button><button id="previewBtn">打开阅读页</button><button id="saveBtn" class="primary">保存到 GitHub</button><button id="resetBtn" title="重新配置">⚙</button></div>
@@ -75,40 +75,82 @@ function showSetup(msg){
 }
 function showApp(){ $('#setup').hidden=true; $('#app').hidden=false; }
 
-function b64encode(str){const bytes=new TextEncoder().encode(str);let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin);}
-function b64decode(b64){const bin=atob(b64.replace(/\s/g,''));const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new TextDecoder().decode(bytes);}
+/* 分块 base64 编码，避免大字符串堆栈溢出 */
+function b64encode(str){
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  const chunkSize = 8192;
+  for(let i = 0; i < bytes.length; i += chunkSize){
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode.apply(null, chunk);
+  }
+  return btoa(binary);
+}
+function b64decode(b64){
+  const bin = atob(b64.replace(/\s/g,''));
+  const bytes = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
 
-const API=()=>`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data.json`;
-const HEADERS=()=>({
-  'Authorization':`Bearer ${cfg.token}`,
-  'Accept':'application/vnd.github+json',
-  'Content-Type':'application/json'
+const API = () => `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data.json`;
+const HEADERS_RAW = () => ({
+  'Authorization': `Bearer ${cfg.token}`,
+  'Accept': 'application/vnd.github.raw',
+  'User-Agent': 'novel-editor'
+});
+const HEADERS_JSON = () => ({
+  'Authorization': `Bearer ${cfg.token}`,
+  'Accept': 'application/vnd.github+json',
+  'Content-Type': 'application/json',
+  'User-Agent': 'novel-editor'
 });
 
-async function ghFetchWithRetry(url, options, label, maxRetries = 4){
+/* 读取：raw 端点直读，避开 1MB 限制和 download_url 的 CORS */
+async function ghRead(){
   let lastErr;
-  for(let attempt = 1; attempt <= maxRetries; attempt++){
+  for(let attempt = 1; attempt <= 4; attempt++){
     try {
-      const res = await fetch(url, options);
-      if(res.status === 404) return { status: 404, res };
-      let text = '';
-      try { text = await res.text(); } catch(e){ throw new Error(`读取响应失败：${e.message}`); }
-      if(!text) throw new Error(`服务器返回空响应 (HTTP ${res.status})`);
-      let json;
-      try { json = JSON.parse(text); } catch(e){ throw new Error(`响应不是有效 JSON (HTTP ${res.status})`); }
-      if(!res.ok){
-        const err = new Error(`HTTP ${res.status}：${json.message || '未知错误'}`);
-        err.status = res.status;
-        throw err;
+      diag(`读取中（第 ${attempt}/4 次）…`);
+
+      /* 并行：raw 内容 + metadata(sha) */
+      const [rawRes, metaRes] = await Promise.all([
+        fetch(`${API()}?ref=${encodeURIComponent(cfg.branch)}`, {
+          headers: HEADERS_RAW(), cache: 'no-store'
+        }),
+        fetch(`${API()}?ref=${encodeURIComponent(cfg.branch)}`, {
+          headers: HEADERS_JSON(), cache: 'no-store'
+        })
+      ]);
+
+      if(rawRes.status === 404 || metaRes.status === 404){
+        diag('404：仓库名或分支不对，将当作空小说处理。');
+        sha = null;
+        return { meta:{ title:'我的小说', author:'' }, chapters:[] };
       }
-      return { status: res.status, json };
+      if(!rawRes.ok){
+        const t = await rawRes.text().catch(()=>'');
+        throw new Error(`读取内容 HTTP ${rawRes.status}: ${t.slice(0,150)}`);
+      }
+      if(!metaRes.ok){
+        const t = await metaRes.text().catch(()=>'');
+        throw new Error(`读取元数据 HTTP ${metaRes.status}: ${t.slice(0,150)}`);
+      }
+
+      const rawText = await rawRes.text();
+      if(!rawText.trim()) throw new Error('返回空内容');
+
+      let meta;
+      try { meta = await metaRes.json(); } catch(e){ meta = {}; }
+      sha = meta.sha || null;
+
+      return JSON.parse(rawText);
     } catch(err){
       lastErr = err;
-      diag(`${label}：第 ${attempt}/${maxRetries} 次失败 - ${err.message}`);
-      if(err.status && (err.status === 401 || err.status === 403)) throw err;
-      if(attempt < maxRetries){
+      diag(`第 ${attempt} 次失败：${err.message}`);
+      if(attempt < 4){
         const wait = attempt * 1500;
-        diag(`${label}：${wait/1000} 秒后重试…`);
+        diag(`${wait/1000} 秒后重试…`);
         await new Promise(r => setTimeout(r, wait));
       }
     }
@@ -116,62 +158,47 @@ async function ghFetchWithRetry(url, options, label, maxRetries = 4){
   throw lastErr;
 }
 
-/* ===== 读取：支持大文件降级 download_url ===== */
-async function ghRead(){
-  const r = await ghFetchWithRetry(
-    `${API()}?ref=${encodeURIComponent(cfg.branch)}`,
-    { headers: HEADERS(), cache: 'no-store' },
-    '读取 data.json'
-  );
-  if(r.status === 404){
-    diag('返回 404：仓库名或分支可能不对，将当作空小说处理。');
-    sha = null;
-    return { meta:{ title:'我的小说', author:'' }, chapters:[] };
-  }
-  sha = r.json.sha;
-
-  /* 小文件：content 正常 */
-  if(r.json.content && r.json.encoding !== 'none'){
-    return JSON.parse(b64decode(r.json.content));
-  }
-
-  /* 大文件：content 为空，降级用 download_url */
-  diag('文件超过 1MB，content 为空，改用 download_url 读取…');
-  if(!r.json.download_url){
-    throw new Error('响应既没有 content 也没有 download_url，无法读取 data.json');
-  }
-  const rawRes = await fetch(r.json.download_url + '?t=' + Date.now(), {
-    headers: { 'Authorization': `Bearer ${cfg.token}` },
-    cache: 'no-store'
-  });
-  if(!rawRes.ok){
-    throw new Error(`下载原始内容失败 (HTTP ${rawRes.status})`);
-  }
-  const rawText = await rawRes.text();
-  if(!rawText.trim()){
-    throw new Error('download_url 返回空内容');
-  }
-  try {
-    return JSON.parse(rawText);
-  } catch(e){
-    diag('download_url 内容不是有效 JSON，前 200 字符：' + rawText.slice(0,200));
-    throw new Error('data.json 内容格式错误');
-  }
-}
-
+/* 保存：每次 PUT 前先取最新 sha，减少冲突 */
 async function ghWrite(dataObj){
+  const jsonStr = JSON.stringify(dataObj, null, 2);
+  const sizeMB = (new Blob([jsonStr]).size / 1024 / 1024).toFixed(2);
+  diag(`保存中（${sizeMB} MB）…`);
+
+  /* 先拿最新 sha，避免和其他设备冲突 */
+  let latestSha = sha;
+  try {
+    const metaRes = await fetch(`${API()}?ref=${encodeURIComponent(cfg.branch)}`, {
+      headers: HEADERS_JSON(), cache: 'no-store'
+    });
+    if(metaRes.ok){
+      const meta = await metaRes.json();
+      latestSha = meta.sha || null;
+    }
+  } catch(e){}
+
   const body = {
-    message:`更新小说：${new Date().toLocaleString('zh-CN')}`,
-    content: b64encode(JSON.stringify(dataObj, null, 2)),
+    message: `更新小说：${new Date().toLocaleString('zh-CN')}`,
+    content: b64encode(jsonStr),
     branch: cfg.branch
   };
-  if(sha) body.sha = sha;
-  const r = await ghFetchWithRetry(
-    API(),
-    { method:'PUT', headers:HEADERS(), body:JSON.stringify(body) },
-    '保存 data.json'
-  );
-  sha = r.json.content && r.json.content.sha;
+  if(latestSha) body.sha = latestSha;
+
+  const res = await fetch(API(), {
+    method: 'PUT',
+    headers: HEADERS_JSON(),
+    body: JSON.stringify(body)
+  });
+
+  if(!res.ok){
+    const errText = await res.text().catch(()=>'');
+    let msg = errText;
+    try { const p = JSON.parse(errText); msg = p.message || errText; } catch(e){}
+    throw new Error(`保存失败 HTTP ${res.status}: ${msg.slice(0,200)}`);
+  }
+
+  const json = await res.json();
+  sha = json.content && json.content.sha;
+  diag(`保存成功 ✓ (${sizeMB} MB)`);
 }
 
 $('#connectBtn').onclick = async () => {
@@ -179,9 +206,9 @@ $('#connectBtn').onclick = async () => {
   const owner=$('#cfgOwner').value.trim();
   const repo=$('#cfgRepo').value.trim()||'novel';
   const branch=$('#cfgBranch').value.trim()||'main';
-  let token=$('#cfgToken').value.trim();
+  const token=$('#cfgToken').value.trim();
   if(!owner||!token){ $('#setupErr').textContent='请填写用户名和 Token'; return; }
-  if(/\s/.test(token)){ $('#setupErr').textContent='Token 里混入了空格或换行，请重新复制粘贴。'; return; }
+  if(/\s/.test(token)){ $('#setupErr').textContent='Token 含空格或换行，请重新复制粘贴。'; return; }
   $('#setupErr').textContent='连接中（失败会自动重试，最多 4 次）…';
   cfg={owner,repo,branch,token};
   try {
@@ -194,7 +221,7 @@ $('#connectBtn').onclick = async () => {
     else { $('#emptyEditor').hidden=false; $('#editForm').hidden=true; }
   } catch(err){
     $('#setupErr').textContent = '连接失败：' + err.message;
-    diag('→ 所有重试都失败了。排查顺序：1) 换手机热点 2) 无痕窗口 3) 关闭 VPN/插件 4) 改 hosts。');
+    diag('→ 全部重试失败。请按顺序尝试：1) 换手机热点 2) 无痕窗口 3) 关闭 VPN/广告拦截插件 4) 检查 Token 是否包含空格。');
   }
 };
 
@@ -203,7 +230,16 @@ function renderList(){const ul=$('#chapterList');ul.innerHTML='';data.chapters.f
 function selectChapter(id){currentId=id;const ch=data.chapters.find(c=>c.id===id);if(!ch)return;$('#emptyEditor').hidden=true;$('#editForm').hidden=false;$('#chTitle').value=ch.title||'';$('#chContent').value=ch.content||'';$('#saveHint').textContent='';renderList();}
 $('#newChapterBtn').onclick=()=>{const ch={id:'c'+Date.now().toString(36),title:'新章节',content:'',updatedAt:Date.now()};data.chapters.push(ch);renderList();selectChapter(ch.id);$('#chTitle').focus();$('#chTitle').select();};
 function collectCurrent(){const ch=data.chapters.find(c=>c.id===currentId);if(!ch)return;ch.title=$('#chTitle').value.trim()||'（无标题）';ch.content=$('#chContent').value;ch.updatedAt=Date.now();}
-async function saveAll(msgEl){if(msgEl)msgEl.textContent='保存中（会自动重试）…';try{await ghWrite(data);if(msgEl)msgEl.textContent='已保存到 GitHub ✓ '+new Date().toLocaleTimeString('zh-CN');}catch(err){if(msgEl)msgEl.textContent='保存失败：'+err.message;alert('保存失败：'+err.message);}}
+async function saveAll(msgEl){
+  if(msgEl) msgEl.textContent='保存中（会自动重试）…';
+  try {
+    await ghWrite(data);
+    if(msgEl) msgEl.textContent='已保存到 GitHub ✓ '+new Date().toLocaleTimeString('zh-CN');
+  } catch(err){
+    if(msgEl) msgEl.textContent='保存失败：'+err.message;
+    alert('保存失败：'+err.message+'\n\n可能是：\n1) data.json 超过 5MB（需要拆分文件）\n2) Token 权限不足\n3) 网络不稳定\n\n详细诊断请看控制台(F12)。');
+  }
+}
 $('#saveChapterBtn').onclick=async()=>{collectCurrent();renderList();await saveAll($('#saveHint'));};
 $('#saveBtn').onclick=async()=>{collectCurrent();renderList();await saveAll($('#saveHint'));};
 $('#deleteChapterBtn').onclick=async()=>{if(!currentId)return;if(!confirm('确定删除这一章？'))return;data.chapters=data.chapters.filter(c=>c.id!==currentId);currentId=data.chapters[0]?data.chapters[0].id:null;if(currentId)selectChapter(currentId);else{$('#emptyEditor').hidden=false;$('#editForm').hidden=true;}renderList();await saveAll($('#saveHint'));};
