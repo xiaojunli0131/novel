@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>阅读</title>
 <script>
-/* 尽早设定主题，避免首屏闪烁 */
 (function(){
   var t = null;
   try { t = localStorage.getItem('novel_theme'); } catch(e){}
@@ -36,8 +35,6 @@
     -webkit-font-smoothing:antialiased;
     transition:background-color .25s ease, color .25s ease;
   }
-
-  /* ===== 顶部栏（含目录、上下章） ===== */
   .topbar{
     position:sticky; top:0; z-index:20;
     display:flex; align-items:center; gap:6px;
@@ -45,7 +42,6 @@
     background:var(--topbar-bg);
     backdrop-filter:blur(10px);
     border-bottom:1px solid var(--border);
-    transition:background-color .25s ease, border-color .25s ease;
   }
   .icon-btn{
     border:none; background:transparent; cursor:pointer;
@@ -53,7 +49,6 @@
     transition:.15s; font-family:inherit; line-height:1; flex-shrink:0;
   }
   .icon-btn:hover{ background:var(--hover-bg); color:var(--accent); }
-
   .nav-arrow{
     border:1px solid var(--border); background:var(--card);
     cursor:pointer; color:var(--text);
@@ -62,12 +57,10 @@
   }
   .nav-arrow:hover:not(:disabled){ border-color:var(--accent); color:var(--accent); }
   .nav-arrow:disabled{ opacity:.3; cursor:not-allowed; }
-
   .brand{ flex:1; text-align:center; overflow:hidden; min-width:0; }
   .brand h1{ font-size:1rem; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .brand p{ font-size:.72rem; margin:2px 0 0; color:var(--muted); }
   .font-tools{ display:flex; gap:2px; align-items:center; flex-shrink:0; }
-
   .theme-btn{
     border:1px solid var(--border); background:var(--card);
     cursor:pointer; color:var(--text);
@@ -75,11 +68,8 @@
     transition:.15s; font-family:inherit; line-height:1;
   }
   .theme-btn:hover{ border-color:var(--accent); color:var(--accent); }
-
   .progress-track{ position:sticky; top:53px; z-index:19; height:3px; background:transparent; }
   .progress-fill{ height:3px; width:0; background:var(--accent); opacity:.55; transition:width .08s linear; }
-
-  /* ===== 阅读区 ===== */
   #reader{ max-width:760px; margin:0 auto; padding:28px 20px 60px; }
   .chapter-title{ font-size:1.55em; font-weight:700; text-align:center; margin:20px 0 6px; line-height:1.4; }
   .chapter-meta{ text-align:center; color:var(--muted); font-size:.82rem; margin-bottom:30px; }
@@ -89,8 +79,6 @@
   }
   .content p{ margin:0 0 1.15em; text-indent:2em; }
   .content .empty-tip{ text-indent:0; color:var(--muted); }
-
-  /* 骨架屏 */
   .skeleton{ padding:10px 0; }
   .skel-line{
     height:16px; background:var(--border); border-radius:4px;
@@ -98,8 +86,6 @@
   }
   .skel-line.short{ width:65%; }
   @keyframes skel-pulse{ 0%,100%{ opacity:.85; } 50%{ opacity:.3; } }
-
-  /* ===== 底部导航 ===== */
   .chapter-nav{ display:flex; gap:12px; margin-top:52px; padding-top:26px; border-top:1px solid var(--border); }
   .chapter-nav button{
     flex:1; padding:14px 12px; border:1px solid var(--border);
@@ -112,8 +98,6 @@
     box-shadow:0 2px 10px rgba(124,92,62,.12);
   }
   .chapter-nav button:disabled{ opacity:.35; cursor:not-allowed; }
-
-  /* ===== 抽屉 ===== */
   .overlay{
     position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:30;
     opacity:0; pointer-events:none; transition:opacity .25s;
@@ -135,7 +119,6 @@
     cursor:pointer; line-height:1; padding:0 4px;
   }
   .drawer-head button:hover{ color:var(--text); }
-
   .resume-box{ padding:12px 16px; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:8px; }
   .resume-label{ font-size:.75rem; color:var(--muted); }
   .resume-row{ display:flex; align-items:center; gap:8px; }
@@ -147,7 +130,6 @@
   }
   .resume-btn:hover{ opacity:.9; }
   .resume-meta{ font-size:.72rem; color:var(--muted); }
-
   #tocList{ list-style:none; margin:0; padding:8px; overflow-y:auto; flex:1; }
   #tocList li{
     display:flex; align-items:center; gap:6px;
@@ -160,7 +142,6 @@
   #tocList li .toc-flag{ font-size:.72rem; color:var(--muted); flex-shrink:0; }
   #tocList li .toc-flag.done{ color:var(--done); }
   .toc-empty{ padding:24px 16px; color:var(--muted); font-size:.9rem; }
-
   .drawer-foot{
     padding:12px 16px; border-top:1px solid var(--border);
     display:flex; flex-direction:column; gap:8px;
@@ -172,7 +153,6 @@
     align-self:flex-end;
   }
   .drawer-foot button:hover{ border-color:#c0392b; color:#c0392b; }
-
   @media (max-width:600px){
     .topbar{ gap:3px; padding:8px 8px; }
     .brand h1{ font-size:.86rem; }
@@ -250,7 +230,7 @@
 const $ = s => document.querySelector(s);
 const state = { meta:{}, chapters:[], currentId:null };
 
-/* ========== 主题切换 ========== */
+/* ========== 主题 ========== */
 const THEME_KEY = 'novel_theme';
 function currentTheme(){
   return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
@@ -285,7 +265,7 @@ applyThemeButton();
   });
 })();
 
-/* ========== 阅读历史（升级版） ========== */
+/* ========== 阅读历史 ========== */
 const HISTORY_KEY = 'novel_reader_history';
 let history_ = loadHistory();
 
@@ -378,7 +358,7 @@ $('#tocOpen2').onclick = openDrawer;
 $('#tocClose').onclick = closeDrawer;
 $('#overlay').onclick = closeDrawer;
 
-/* ========== 进度保存 ========== */
+/* ========== 进度 ========== */
 let scrollSaveTimer = null;
 
 function updateProgressBar(){
@@ -491,7 +471,7 @@ $('#clearHistoryBtn').onclick = () => {
   renderToc();
 };
 
-/* ========== 数据加载（带 sessionStorage 缓存） ========== */
+/* ========== 数据加载（sessionStorage 缓存） ========== */
 const DATA_CACHE_KEY = 'novel_data_cache_v1';
 const DATA_CACHE_TTL = 5 * 60 * 1000;
 
@@ -546,14 +526,20 @@ async function init(){
   renderResumeBox();
   renderStatLine();
 
-  const params = new URLSearchParams(location.search);
-  let id = params.get('c');
+  /* ★ 关键改动：本地记录优先，URL 参数其次，最后第一章 ★ */
+  let id = null;
   let restore = false;
 
-  if(!id || !state.chapters.some(c => c.id === id)){
-    if(history_.last && state.chapters.some(c => c.id === history_.last.id)){
-      id = history_.last.id;
-      restore = true;
+  if(history_.last && state.chapters.some(c => c.id === history_.last.id)){
+    /* 有本地记录 → 永远回到本地记录，忽略 URL 里的 ?c= */
+    id = history_.last.id;
+    restore = true;
+  } else {
+    /* 没有本地记录 → 用 URL 参数（兼容分享链接），否则第一章 */
+    const params = new URLSearchParams(location.search);
+    const urlId = params.get('c');
+    if(urlId && state.chapters.some(c => c.id === urlId)){
+      id = urlId;
     } else {
       id = state.chapters[0] ? state.chapters[0].id : null;
     }
@@ -632,7 +618,6 @@ function showChapter(id, push = true, restoreScroll = false){
     `第 ${idx + 1} 章 / 共 ${state.chapters.length} 章` +
     (ch.updatedAt ? ' · ' + new Date(ch.updatedAt).toLocaleDateString('zh-CN') : '');
 
-  /* 用 DocumentFragment 批量渲染，减少重排 */
   const box = $('#chapterContent');
   const text = (ch.content || '').replace(/\r\n/g, '\n');
   const frag = document.createDocumentFragment();
@@ -654,7 +639,6 @@ function showChapter(id, push = true, restoreScroll = false){
 
   updateNavButtons(idx, state.chapters.length);
 
-  /* 立即记录"打开过这一章"，用于历史展示 */
   if(!history_.chapterProgress[id]){
     history_.chapterProgress[id] = { scrollPct:0, at:0, readTimeMs:0, done:false };
   }
@@ -671,11 +655,8 @@ function showChapter(id, push = true, restoreScroll = false){
 
   document.title = ((ch.title ? ch.title + ' · ' : '') + (state.meta.title || '小说'));
 
-  if(push){
-    const url = new URL(location.href);
-    url.searchParams.set('c', id);
-    history.pushState({ id }, '', url);
-  }
+  /* ★ 关键改动：不再自动往 URL 写 ?c=，避免书签记住特定章节 ★ */
+  /* if(push){ ... pushState ... } 已移除 */
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -707,10 +688,13 @@ document.addEventListener('keydown', e => {
   if(e.key === 'ArrowRight') gotoOffset(1);
 });
 
+/* 如果用户手动改 URL 里的 ?c=，仍然响应 */
 window.addEventListener('popstate', () => {
   const params = new URLSearchParams(location.search);
-  const id = params.get('c') || (state.chapters[0] && state.chapters[0].id);
-  if(id && id !== state.currentId) showChapter(id, false);
+  const id = params.get('c');
+  if(id && state.chapters.some(c => c.id === id) && id !== state.currentId){
+    showChapter(id, false);
+  }
 });
 
 init();
